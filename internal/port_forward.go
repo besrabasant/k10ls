@@ -1,248 +1,181 @@
+// SPDX-License-Identifier: MIT
+// Version: 1.0.0
+
 package internal
 
 import (
 	"context"
 	"fmt"
-	"io"
-	"net/http"
-	"net/url"
-	"strings"
+	"sync"
 	"time"
 
-	"github.com/logrusorgru/aurora/v4"
 	"github.com/sirupsen/logrus"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
-	"k8s.io/client-go/tools/portforward"
-	"k8s.io/client-go/transport/spdy"
 )
 
-// Config holds the main structure of the TOML configuration
-type Config struct {
-	GlobalKubeConfig string    `toml:"global_kubeconfig,omitempty"`
-	DefaultAddress   string    `toml:"default_address,omitempty"`
-	Contexts         []Context `toml:"context"`
-}
-
-// Context holds Kubernetes context settings
-type Context struct {
-	Name           string     `toml:"name"`
-	Address        string     `toml:"address"`
-	Namespace      string     `toml:"namespace"`
-	KubeConfigPath string     `toml:"kubeconfig,omitempty"`
-	Svc            []Service  `toml:"svc"`
-	Pods           []Pod      `toml:"pods"`
-	LabelSelectors []Selector `toml:"label-selectors"`
-}
-
-// Service represents a Kubernetes service to be forwarded
-type Service struct {
-	Name      string    `toml:"name"`
-	Ports     []PortMap `toml:"ports"`
-	Namespace string    `toml:"namespace,omitempty"`
-	Address   string    `toml:"address,omitempty"`
-}
-
-// Pod represents a Kubernetes pod to be forwarded
-type Pod struct {
-	Name      string    `toml:"name"`
-	Ports     []PortMap `toml:"ports"`
-	Namespace string    `toml:"namespace,omitempty"`
-	Address   string    `toml:"address,omitempty"`
-}
-
-// Selector represents a label selector for forwarding
-type Selector struct {
-	Label     string    `toml:"label"`
-	Ports     []PortMap `toml:"ports"`
-	Namespace string    `toml:"namespace,omitempty"`
-	Address   string    `toml:"address,omitempty"`
-}
-
-// PortMap represents a port-forward mapping (source -> target).
-// Note: the configuration labels `source` and `target` are inverted compared to the
-// Kubernetes port-forward CLI semantics, so the code compensates for that here.
-type PortMap struct {
-	Source string `toml:"source"`
-	Target string `toml:"target"`
-}
-
-func computeAddress(entryAddr, ctxAddr, globalAddr string) string {
-	if entryAddr != "" {
-		return entryAddr
+// Run starts all configured contexts and returns when cancellation is requested.
+func Run(ctx context.Context, config *Config) error {
+	var contexts sync.WaitGroup
+	for i := range config.Contexts {
+		item := config.Contexts[i]
+		contexts.Add(1)
+		go runContextWorker(ctx, &item, config, &contexts)
 	}
-	if ctxAddr != "" {
-		return ctxAddr
-	}
-	if globalAddr != "" {
-		return globalAddr
-	}
-	return "0.0.0.0"
-}
-
-func Portforward(ctx *Context, config *Config) {
-	logrus.Infof("%s: %s", aurora.Yellow("Processing context"), aurora.Bold(aurora.Cyan(ctx.Name)))
-
-	if ctx.Namespace == "" {
-		ctx.Namespace = "default"
-	}
-
-	clientset, cfg, err := getKubeClient(ctx.Name, ctx.KubeConfigPath, config.GlobalKubeConfig)
-	if err != nil {
-		logrus.Fatalf("Failed to load KubeClient: %v", err)
-	}
-
-	for _, svc := range ctx.Svc {
-		go func(service Service) {
-			namespace := service.Namespace
-			if namespace == "" {
-				namespace = ctx.Namespace
-			}
-			addr := computeAddress(service.Address, ctx.Address, config.DefaultAddress)
-			err := portForwardResource(clientset, cfg, ctx.Name, namespace, "svc/"+service.Name, service.Ports, addr)
-			if err != nil {
-				logrus.Errorf("Error forwarding service %s: %v", service.Name, err)
-			}
-		}(svc)
-	}
-
-	for _, pod := range ctx.Pods {
-		go func(pod Pod) {
-			namespace := pod.Namespace
-			if namespace == "" {
-				namespace = ctx.Namespace
-			}
-			addr := computeAddress(pod.Address, ctx.Address, config.DefaultAddress)
-			err := portForwardResource(clientset, cfg, ctx.Name, namespace, "pod/"+pod.Name, pod.Ports, addr)
-			if err != nil {
-				logrus.Errorf("Error forwarding pod %s: %v", pod.Name, err)
-			}
-		}(pod)
-	}
-
-	for _, selector := range ctx.LabelSelectors {
-		go func(sel Selector) {
-			namespace := sel.Namespace
-			if namespace == "" {
-				namespace = ctx.Namespace
-			}
-			addr := computeAddress(sel.Address, ctx.Address, config.DefaultAddress)
-			err := portForwardLabel(clientset, cfg, ctx.Name, namespace, sel.Label, sel.Ports, addr)
-			if err != nil {
-				logrus.Errorf("Error forwarding label selector %s: %v", sel.Label, err)
-			}
-		}(selector)
-	}
-}
-
-// getKubeClient initializes a Kubernetes client
-func getKubeClient(contextName, contextKubeConfig, globalKubeConfig string) (*kubernetes.Clientset, *rest.Config, error) {
-	var config *rest.Config
-	var err error
-
-	if contextKubeConfig != "" {
-		loadingRules := &clientcmd.ClientConfigLoadingRules{ExplicitPath: contextKubeConfig}
-		overrides := &clientcmd.ConfigOverrides{CurrentContext: contextName}
-		config, err = clientcmd.NewNonInteractiveDeferredLoadingClientConfig(loadingRules, overrides).ClientConfig()
-	} else if globalKubeConfig != "" {
-		loadingRules := &clientcmd.ClientConfigLoadingRules{ExplicitPath: globalKubeConfig}
-		overrides := &clientcmd.ConfigOverrides{CurrentContext: contextName}
-		config, err = clientcmd.NewNonInteractiveDeferredLoadingClientConfig(loadingRules, overrides).ClientConfig()
-	} else {
-		config, err = rest.InClusterConfig()
-	}
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to load kubeconfig: %v", err)
-	}
-
-	clientset, err := kubernetes.NewForConfig(config)
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to create clientset: %v", err)
-	}
-	return clientset, config, nil
-}
-
-func portForwardResource(clientset *kubernetes.Clientset, cfg *rest.Config, contextName, namespace, resource string, ports []PortMap, address string) error {
-	var podName string
-	if strings.HasPrefix(resource, "svc/") {
-		name := strings.TrimPrefix(resource, "svc/")
-		svc, err := clientset.CoreV1().Services(namespace).Get(context.TODO(), name, metav1.GetOptions{})
-		if err != nil {
-			return fmt.Errorf("failed to get service %s: %v", name, err)
-		}
-		if len(svc.Spec.Selector) == 0 {
-			return fmt.Errorf("service %s has no selector", name)
-		}
-		selector := labels.Set(svc.Spec.Selector).String()
-		pods, err := clientset.CoreV1().Pods(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: selector})
-		if err != nil {
-			return fmt.Errorf("failed to list pods for service %s: %v", name, err)
-		}
-		if len(pods.Items) == 0 {
-			return fmt.Errorf("no pods found for service %s", name)
-		}
-		podName = pods.Items[0].Name
-	} else {
-		podName = strings.TrimPrefix(resource, "pod/")
-	}
-
-	go maintainPortForward(cfg, contextName, namespace, podName, ports, address)
+	<-ctx.Done()
+	contexts.Wait()
 	return nil
 }
 
-func portForwardLabel(clientset *kubernetes.Clientset, cfg *rest.Config, contextName, namespace, label string, ports []PortMap, address string) error {
-	pods, err := clientset.CoreV1().Pods(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: label})
-	if err != nil {
-		return fmt.Errorf("failed to list pods: %v", err)
-	}
-	if len(pods.Items) == 0 {
-		return fmt.Errorf("no pods found with label: %s", label)
-	}
-	podName := pods.Items[0].Name
-	return portForwardResource(clientset, cfg, contextName, namespace, "pod/"+podName, ports, address)
+// runContextWorker reports completion to Run after the context exits.
+func runContextWorker(ctx context.Context, item *Context, config *Config, workers *sync.WaitGroup) {
+	defer workers.Done()
+	runContext(ctx, item, config)
 }
 
-func maintainPortForward(cfg *rest.Config, contextName, namespace, podName string, ports []PortMap, address string) {
-	portArgs := make([]string, len(ports))
-	for i, p := range ports {
-		portArgs[i] = fmt.Sprintf("%s:%s", p.Target, p.Source)
-	}
-	for {
-		if err := startPortForward(cfg, contextName, namespace, podName, address, portArgs); err != nil {
-			logrus.Errorf("port-forward failed for %s: %v", podName, err)
-		}
-		time.Sleep(2 * time.Second)
+// runContext logs a setup error without stopping other configured contexts.
+func runContext(ctx context.Context, item *Context, config *Config) {
+	if err := Portforward(ctx, item, config); err != nil && ctx.Err() == nil {
+		logrus.Errorf("context %q stopped: %v", item.Name, err)
 	}
 }
 
-func startPortForward(cfg *rest.Config, contextName, namespace, podName, address string, ports []string) error {
-	path := fmt.Sprintf("/api/v1/namespaces/%s/pods/%s/portforward", namespace, podName)
-	hostIP := strings.TrimPrefix(cfg.Host, "https://")
-	transport, upgrader, err := spdy.RoundTripperFor(cfg)
+// Portforward starts the configured forwards for one Kubernetes context.
+func Portforward(ctx context.Context, item *Context, config *Config) error {
+	client, restConfig, err := getKubeClient(item.Name, item.KubeConfigPath, config.GlobalKubeConfig)
 	if err != nil {
 		return err
 	}
-	url := &url.URL{Scheme: "https", Path: path, Host: hostIP}
-	dialer := spdy.NewDialer(upgrader, &http.Client{Transport: transport}, "POST", url)
+	logrus.Infof("Processing context: %s", item.Name)
+	var forwards sync.WaitGroup
+	startContextForwards(ctx, client, restConfig, item, config, &forwards)
+	<-ctx.Done()
+	forwards.Wait()
+	return nil
+}
 
-	stopCh := make(chan struct{})
-	readyCh := make(chan struct{})
-	pf, err := portforward.NewOnAddresses(dialer, []string{address}, ports, stopCh, readyCh, io.Discard, io.Discard)
-	if err != nil {
-		return err
+// startContextForwards starts each resource loop with inherited namespace settings.
+func startContextForwards(ctx context.Context, client *kubernetes.Clientset, cfg *rest.Config, item *Context, config *Config, forwards *sync.WaitGroup) {
+	namespace := item.Namespace
+	if namespace == "" {
+		namespace = defaultNamespace
 	}
+	startServiceForwards(ctx, client, cfg, item, config, namespace, forwards)
+	startPodForwards(ctx, client, cfg, item, config, namespace, forwards)
+	startSelectorForwards(ctx, client, cfg, item, config, namespace, forwards)
+}
 
+// startServiceForwards starts reconnecting forwards for configured Services.
+func startServiceForwards(ctx context.Context, client *kubernetes.Clientset, cfg *rest.Config, item *Context, config *Config, namespace string, forwards *sync.WaitGroup) {
+	for _, service := range item.Svc {
+		resourceNamespace := namespaceOr(service.Namespace, namespace)
+		address := computeAddress(service.Address, item.Address, config.DefaultAddress)
+		startConfiguredForward(ctx, client, cfg, item.Name, resourceNamespace, Target{TargetService, service.Name}, service.Ports, address, forwards)
+	}
+}
+
+// startPodForwards starts reconnecting forwards for configured Pods.
+func startPodForwards(ctx context.Context, client *kubernetes.Clientset, cfg *rest.Config, item *Context, config *Config, namespace string, forwards *sync.WaitGroup) {
+	for _, pod := range item.Pods {
+		resourceNamespace := namespaceOr(pod.Namespace, namespace)
+		address := computeAddress(pod.Address, item.Address, config.DefaultAddress)
+		startConfiguredForward(ctx, client, cfg, item.Name, resourceNamespace, Target{TargetPod, pod.Name}, pod.Ports, address, forwards)
+	}
+}
+
+// startSelectorForwards starts reconnecting forwards for configured label queries.
+func startSelectorForwards(ctx context.Context, client *kubernetes.Clientset, cfg *rest.Config, item *Context, config *Config, namespace string, forwards *sync.WaitGroup) {
+	for _, selector := range item.LabelSelectors {
+		resourceNamespace := namespaceOr(selector.Namespace, namespace)
+		address := computeAddress(selector.Address, item.Address, config.DefaultAddress)
+		startConfiguredForward(ctx, client, cfg, item.Name, resourceNamespace, Target{TargetSelector, selector.Label}, selector.Ports, address, forwards)
+	}
+}
+
+// startConfiguredForward tracks one resource loop so shutdown can wait for it.
+func startConfiguredForward(ctx context.Context, client *kubernetes.Clientset, cfg *rest.Config, contextName, namespace string, target Target, ports []PortMap, address string, forwards *sync.WaitGroup) {
+	forwards.Add(1)
 	go func() {
-		<-readyCh
-		logrus.Info(aurora.Green(aurora.Sprintf("Started port-forward for pod %s on %v", aurora.Yellow(aurora.Bold(podName)), aurora.Cyan(aurora.Bold(ports)))))
-		equiv := fmt.Sprintf("kubectl --context %s -n %s port-forward pod/%s %s --address %s", contextName, namespace, podName, strings.Join(ports, " "), address)
-		logrus.Info(aurora.Yellow(aurora.Sprintf("Equivalent kubectl command: %s", aurora.Cyan(equiv))))
+		defer forwards.Done()
+		maintainPortForward(ctx, client, cfg, contextName, namespace, target, ports, address)
 	}()
+}
 
-	err = pf.ForwardPorts()
-	close(stopCh)
-	return err
+// namespaceOr applies the context namespace when an entry omits one.
+func namespaceOr(value, fallback string) string {
+	if value == "" {
+		return fallback
+	}
+	return value
+}
+
+// getKubeClient constructs a Kubernetes client and its REST configuration.
+func getKubeClient(contextName, contextKubeConfig, globalKubeConfig string) (*kubernetes.Clientset, *rest.Config, error) {
+	config, err := loadRESTConfig(contextName, contextKubeConfig, globalKubeConfig)
+	if err != nil {
+		return nil, nil, fmt.Errorf("load kubeconfig: %w", err)
+	}
+	client, err := kubernetes.NewForConfig(config)
+	if err != nil {
+		return nil, nil, fmt.Errorf("create Kubernetes client: %w", err)
+	}
+	return client, config, nil
+}
+
+// loadRESTConfig resolves an explicit, global, or in-cluster Kubernetes config.
+func loadRESTConfig(contextName, contextKubeConfig, globalKubeConfig string) (*rest.Config, error) {
+	path := contextKubeConfig
+	if path == "" {
+		path = globalKubeConfig
+	}
+	if path == "" {
+		return rest.InClusterConfig()
+	}
+	rules := &clientcmd.ClientConfigLoadingRules{ExplicitPath: path}
+	overrides := &clientcmd.ConfigOverrides{CurrentContext: contextName}
+	return clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, overrides).ClientConfig()
+}
+
+// maintainPortForward reselects a ready target pod and retries with bounded backoff.
+func maintainPortForward(ctx context.Context, client *kubernetes.Clientset, cfg *rest.Config, contextName, namespace string, target Target, ports []PortMap, address string) {
+	portArgs := makePortArgs(ports)
+	for attempt := 0; ctx.Err() == nil; attempt++ {
+		podName, err := resolvePodName(ctx, client, namespace, target)
+		if err == nil {
+			err = startPortForward(ctx, cfg, contextName, namespace, podName, address, portArgs)
+		}
+		logRetryError(target, podName, err)
+		if !waitRetry(ctx, retryDelay(attempt)) {
+			return
+		}
+	}
+}
+
+// makePortArgs converts config mappings to the local:pod form used by client-go.
+func makePortArgs(ports []PortMap) []string {
+	args := make([]string, len(ports))
+	for i, port := range ports {
+		args[i] = fmt.Sprintf("%s:%s", port.Target, port.Source)
+	}
+	return args
+}
+
+// logRetryError reports a failed selection or forwarding attempt.
+func logRetryError(target Target, podName string, err error) {
+	if err != nil {
+		logrus.Errorf("port-forward for %s %q (pod %q): %v", target.Kind, target.Name, podName, err)
+	}
+}
+
+// waitRetry waits for a retry delay or exits promptly when canceled.
+func waitRetry(ctx context.Context, delay time.Duration) bool {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
 }
