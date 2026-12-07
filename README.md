@@ -284,6 +284,12 @@ INFO[0001] Equivalent kubectl command: kubectl --context kind-local -n default p
 
 k10ls keeps running until you stop it (Ctrl+C). If the pod restarts, k10ls will reconnect automatically.
 
+For Services and label selectors, k10ls retries with exponential backoff capped at
+30 seconds. After a failure it looks for a ready pod again, so the forward can move
+to a replacement pod. Ctrl+C or SIGTERM stops retry loops and active forwards
+cleanly. Missing or duplicate configured context names, malformed selectors, invalid
+addresses, and port mappings are rejected before Kubernetes connections start.
+
 ### Common make commands (optional)
 If you are developing k10ls, these Makefile helpers can speed things up:
 
