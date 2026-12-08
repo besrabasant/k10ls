@@ -6,6 +6,7 @@ Notable changes to k10ls are recorded here. Dates use the release date, and each
 
 ### Added
 - Expose a cancellable Go forwarding API with listener-readiness reporting for integrations.
+- Add a standalone sshtm plugin executable that manages Kubernetes forwards through tunnel lifecycle hooks.
 
 ### Changed
 - Default port-forward listeners to `0.0.0.0` so they bind on all network interfaces.
