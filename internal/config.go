@@ -17,8 +17,8 @@ import (
 const (
 	// defaultNamespace is used when a context or resource omits its namespace.
 	defaultNamespace = "default"
-	// defaultAddress preserves the established behavior of listening on all interfaces.
-	defaultAddress = "0.0.0.0"
+	// defaultAddress limits listeners to the local machine unless configured otherwise.
+	defaultAddress = "127.0.0.1"
 	// retryStart is the delay before the first reconnect attempt.
 	retryStart = 2 * time.Second
 	// retryMaximum bounds the delay between reconnect attempts.

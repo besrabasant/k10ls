@@ -9,16 +9,20 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	discoveryv1 "k8s.io/api/discovery/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 )
 
 // resolvePodName returns the named pod or the first ready pod matching a target.
-func resolvePodName(ctx context.Context, client *kubernetes.Clientset, namespace string, target Target) (string, error) {
+func resolvePodName(ctx context.Context, client kubernetes.Interface, namespace string, target Target) (string, error) {
 	if target.Kind == TargetPod {
 		return readyNamedPod(ctx, client, namespace, target.Name)
 	}
-	selector, err := selectorForTarget(ctx, client, namespace, target)
+	if target.Kind == TargetService {
+		return readyServicePod(ctx, client, namespace, target.Name)
+	}
+	selector, err := selectorForTarget(target)
 	if err != nil {
 		return "", err
 	}
@@ -26,36 +30,43 @@ func resolvePodName(ctx context.Context, client *kubernetes.Clientset, namespace
 	return firstReadyPod(pods, err)
 }
 
-// selectorForTarget resolves the selector associated with a Service or label query.
-func selectorForTarget(ctx context.Context, client *kubernetes.Clientset, namespace string, target Target) (string, error) {
+// selectorForTarget returns the configured label query for a selector target.
+func selectorForTarget(target Target) (string, error) {
 	switch target.Kind {
 	case TargetSelector:
 		return target.Name, nil
-	case TargetService:
-		return serviceSelector(ctx, client, namespace, target.Name)
 	default:
 		return "", fmt.Errorf("unsupported target kind %q", target.Kind)
 	}
 }
 
 // serviceSelector converts a Service's pod selector into a Kubernetes label query.
-func serviceSelector(ctx context.Context, client *kubernetes.Clientset, namespace, name string) (string, error) {
-	service, err := client.CoreV1().Services(namespace).Get(ctx, name, metav1.GetOptions{})
+func readyServicePod(ctx context.Context, client kubernetes.Interface, namespace, name string) (string, error) {
+	_, err := client.CoreV1().Services(namespace).Get(ctx, name, metav1.GetOptions{})
 	if err != nil {
 		return "", fmt.Errorf("get service %q: %w", name, err)
 	}
-	if len(service.Spec.Selector) == 0 {
-		return "", fmt.Errorf("service %q has no pod selector", name)
-	}
-	parsed, err := metav1.LabelSelectorAsSelector(&metav1.LabelSelector{MatchLabels: service.Spec.Selector})
+	slices, err := client.DiscoveryV1().EndpointSlices(namespace).List(ctx, metav1.ListOptions{LabelSelector: "kubernetes.io/service-name=" + name})
 	if err != nil {
-		return "", fmt.Errorf("convert service %q selector: %w", name, err)
+		return "", fmt.Errorf("list endpoints for service %q: %w", name, err)
 	}
-	return parsed.String(), nil
+	return firstReadyEndpointPod(slices, namespace, name)
+}
+
+// firstReadyEndpointPod selects a ready Pod target from a Service EndpointSlice.
+func firstReadyEndpointPod(slices *discoveryv1.EndpointSliceList, namespace, service string) (string, error) {
+	for _, slice := range slices.Items {
+		for _, endpoint := range slice.Endpoints {
+			if endpoint.Conditions.Ready != nil && *endpoint.Conditions.Ready && endpoint.TargetRef != nil && endpoint.TargetRef.Kind == "Pod" && endpoint.TargetRef.Name != "" && (endpoint.TargetRef.Namespace == "" || endpoint.TargetRef.Namespace == namespace) {
+				return endpoint.TargetRef.Name, nil
+			}
+		}
+	}
+	return "", fmt.Errorf("no ready pod endpoints for service %q", service)
 }
 
 // readyNamedPod verifies a configured pod exists and is ready before forwarding.
-func readyNamedPod(ctx context.Context, client *kubernetes.Clientset, namespace, name string) (string, error) {
+func readyNamedPod(ctx context.Context, client kubernetes.Interface, namespace, name string) (string, error) {
 	pod, err := client.CoreV1().Pods(namespace).Get(ctx, name, metav1.GetOptions{})
 	if err != nil {
 		return "", fmt.Errorf("get pod %q: %w", name, err)
