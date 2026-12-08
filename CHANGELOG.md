@@ -1,0 +1,52 @@
+# Changelog
+
+Notable changes to k10ls are recorded here. Dates use the release date, and each version links to its GitHub release.
+
+## [1.1.5](https://github.com/besrabasant/k10ls/releases/tag/v1.1.5) - 2026-12-08
+
+### Security
+- Bind port-forwards to `127.0.0.1` by default to avoid exposing local listeners on every network interface. An explicit address can still opt into another interface.
+
+### Fixed
+- Resolve Service forwards from ready, same-namespace Pod targets reported by EndpointSlices, rather than selecting any ready Pod that matches the Service selector.
+
+### Packaging
+- Publish Linux amd64, Windows amd64, and universal macOS release assets with a `SHA256SUMS` file.
+- Add a source-built Arch Linux package recipe (`PKGBUILD` and `.SRCINFO`).
+
+## [1.1.4](https://github.com/besrabasant/k10ls/releases/tag/v1.1.4) - 2026-12-07
+
+### Added
+- Retry port-forward setup and reconnect to a newly selected Pod after failures, using bounded backoff.
+- Stop forwarding workers cleanly when the application is cancelled.
+- Validate configuration before starting Kubernetes API requests.
+
+### Documentation
+- Expand the configuration guide and clarify how source and target ports map between a Pod and the local machine.
+
+## [1.1.3](https://github.com/besrabasant/k10ls/releases/tag/v1.1.3) - 2025-11-01
+
+### Fixed
+- Correct the local-to-Pod port mapping direction for configured forwards.
+
+## [1.1.2](https://github.com/besrabasant/k10ls/releases/tag/v1.1.2) - 2025-06-18
+
+### Changed
+- Add color formatting to log output for easier scanning.
+
+## [1.1.1](https://github.com/besrabasant/k10ls/releases/tag/v1.1.1) - 2025-06-18
+
+### Fixed
+- Reduce noisy Kubernetes runtime error output.
+
+## [1.1.0](https://github.com/besrabasant/k10ls/releases/tag/v1.1.0) - 2025-06-17
+
+### Added
+- Use the Kubernetes Go client for native port-forwarding.
+- Select kubeconfig contexts for forwards.
+- Log an equivalent `kubectl port-forward` command when a forward starts.
+
+## [1.0.0](https://github.com/besrabasant/k10ls/releases/tag/v1.0.0) - 2025-01-31
+
+### Added
+- Initial release with TOML configuration, Pod and Service forwards, label selectors, and builds for Linux, macOS, and Windows.
