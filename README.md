@@ -73,7 +73,7 @@ The table below explains every option in plain English. Each row also links to a
 | Field | Scope | What it does | Example |
 |-------|-------|--------------|---------|
 | `global_kubeconfig` | Global | Path to a kubeconfig file used when a context does not specify its own. | [Example](#global-kubeconfig-example) |
-| `default_address` | Global | IP address to bind local ports to (defaults to `127.0.0.1`; use `0.0.0.0` to listen on all interfaces). | [Example](#default-address-example) |
+| `default_address` | Global | IP address to bind local ports to (defaults to `0.0.0.0` to listen on all interfaces). | [Example](#default-address-example) |
 | `[[context]]` | Per context | Starts a block that defines the Kubernetes context name and the resources you want to forward within it. | [Example](#context-block-example) |
 | `name` | Context | The name of the kubeconfig context to use (matches `kubectl config get-contexts`). | [Example](#context-block-example) |
 | `namespace` | Context | Default namespace for resources in this context (falls back to `default`). | [Example](#context-namespace-example) |
@@ -101,9 +101,9 @@ This tells k10ls to load that kubeconfig file whenever a context does not specif
 
 #### Default address example
 ```toml
-default_address = "127.0.0.1"
+default_address = "0.0.0.0"
 ```
-Port-forwards bind to the local machine by default unless a context or resource overrides the address.
+Port-forwards listen on all network interfaces by default unless a context or resource overrides the address.
 
 #### Context block example
 ```toml
@@ -209,7 +209,7 @@ Binds this Service forward to the specified address, overriding the context defa
 # save as config.toml
 global_kubeconfig = "${HOME}/.kube/config"
 
-default_address = "127.0.0.1"
+default_address = "0.0.0.0"
 
 [[context]]
 name = "kind-local"
@@ -232,7 +232,7 @@ You can now open `http://127.0.0.1:8080` in your browser, which reaches port `80
 # config.multi.toml
 
 global_kubeconfig = "${HOME}/.kube/config"
-default_address = "127.0.0.1"
+default_address = "0.0.0.0"
 
 [[context]]
 name = "kind-local"
@@ -278,7 +278,7 @@ When k10ls starts, it prints information about each context and forward. Here is
 ```text
 INFO[0000] Processing context: kind-local
 INFO[0001] Started port-forward for pod web-6c6cc7cc98-zx9p7 on [8080:80]
-INFO[0001] Equivalent kubectl command: kubectl --context kind-local -n default port-forward pod/web-6c6cc7cc98-zx9p7 8080:80 --address 127.0.0.1
+INFO[0001] Equivalent kubectl command: kubectl --context kind-local -n default port-forward pod/web-6c6cc7cc98-zx9p7 8080:80 --address 0.0.0.0
 ```
 - `Processing context` tells you which kubeconfig context is being processed.
 - `Started port-forward` confirms the tunnels are live and shows the actual pod name.

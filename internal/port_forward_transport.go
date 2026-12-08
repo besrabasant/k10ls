@@ -20,12 +20,12 @@ import (
 )
 
 // startPortForward runs one forward until its context is canceled or the stream fails.
-func startPortForward(ctx context.Context, cfg *rest.Config, contextName, namespace, podName, address string, ports []string) error {
+func startPortForward(ctx context.Context, cfg *rest.Config, contextName, namespace, podName, address string, ports []string, onReady func()) error {
 	dialer, err := newPortForwardDialer(cfg, namespace, podName)
 	if err != nil {
 		return err
 	}
-	return forwardUntilStopped(ctx, dialer, contextName, namespace, podName, address, ports)
+	return forwardUntilStopped(ctx, dialer, contextName, namespace, podName, address, ports, onReady)
 }
 
 // newPortForwardDialer builds the authenticated SPDY transport for one pod.
@@ -58,7 +58,7 @@ func portForwardURL(host, namespace, podName string) (*url.URL, error) {
 }
 
 // forwardUntilStopped wires context cancellation into client-go's stop channel.
-func forwardUntilStopped(ctx context.Context, dialer httpstream.Dialer, contextName, namespace, podName, address string, ports []string) error {
+func forwardUntilStopped(ctx context.Context, dialer httpstream.Dialer, contextName, namespace, podName, address string, ports []string, onReady func()) error {
 	stop := make(chan struct{})
 	finished := make(chan struct{})
 	ready := make(chan struct{})
@@ -68,7 +68,7 @@ func forwardUntilStopped(ctx context.Context, dialer httpstream.Dialer, contextN
 		close(finished)
 		return err
 	}
-	go logWhenReady(ready, finished, contextName, namespace, podName, address, ports)
+	go logWhenReady(ready, finished, contextName, namespace, podName, address, ports, onReady)
 	err = pf.ForwardPorts()
 	close(finished)
 	return err
@@ -84,9 +84,12 @@ func stopWhenCanceled(ctx context.Context, stop, finished chan struct{}) {
 }
 
 // logWhenReady reports tunnel details only after client-go marks it ready.
-func logWhenReady(ready, finished <-chan struct{}, contextName, namespace, podName, address string, ports []string) {
+func logWhenReady(ready, finished <-chan struct{}, contextName, namespace, podName, address string, ports []string, onReady func()) {
 	select {
 	case <-ready:
+		if onReady != nil {
+			onReady()
+		}
 		logForwardStarted(contextName, namespace, podName, address, ports)
 	case <-finished:
 	}

@@ -2,6 +2,14 @@
 
 Notable changes to k10ls are recorded here. Dates use the release date, and each version links to its GitHub release.
 
+## Unreleased
+
+### Added
+- Expose a cancellable Go forwarding API with listener-readiness reporting for integrations.
+
+### Changed
+- Default port-forward listeners to `0.0.0.0` so they bind on all network interfaces.
+
 ## [1.1.5](https://github.com/besrabasant/k10ls/releases/tag/v1.1.5) - 2026-12-08
 
 ### Security

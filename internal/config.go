@@ -17,8 +17,8 @@ import (
 const (
 	// defaultNamespace is used when a context or resource omits its namespace.
 	defaultNamespace = "default"
-	// defaultAddress limits listeners to the local machine unless configured otherwise.
-	defaultAddress = "127.0.0.1"
+	// defaultAddress listens on all interfaces unless configured otherwise.
+	defaultAddress = "0.0.0.0"
 	// retryStart is the delay before the first reconnect attempt.
 	retryStart = 2 * time.Second
 	// retryMaximum bounds the delay between reconnect attempts.
@@ -27,50 +27,50 @@ const (
 
 // Config contains global settings and Kubernetes contexts to forward.
 type Config struct {
-	GlobalKubeConfig string    `toml:"global_kubeconfig,omitempty"`
-	DefaultAddress   string    `toml:"default_address,omitempty"`
-	Contexts         []Context `toml:"context"`
+	GlobalKubeConfig string    `toml:"global_kubeconfig,omitempty" json:"global_kubeconfig,omitempty"`
+	DefaultAddress   string    `toml:"default_address,omitempty" json:"default_address,omitempty"`
+	Contexts         []Context `toml:"context" json:"contexts"`
 }
 
 // Context configures forwards for one kubeconfig context.
 type Context struct {
-	Name           string     `toml:"name"`
-	Address        string     `toml:"address"`
-	Namespace      string     `toml:"namespace"`
-	KubeConfigPath string     `toml:"kubeconfig,omitempty"`
-	Svc            []Service  `toml:"svc"`
-	Pods           []Pod      `toml:"pods"`
-	LabelSelectors []Selector `toml:"label-selectors"`
+	Name           string     `toml:"name" json:"name"`
+	Address        string     `toml:"address" json:"address,omitempty"`
+	Namespace      string     `toml:"namespace" json:"namespace,omitempty"`
+	KubeConfigPath string     `toml:"kubeconfig,omitempty" json:"kubeconfig,omitempty"`
+	Svc            []Service  `toml:"svc" json:"services,omitempty"`
+	Pods           []Pod      `toml:"pods" json:"pods,omitempty"`
+	LabelSelectors []Selector `toml:"label-selectors" json:"label_selectors,omitempty"`
 }
 
 // Service describes a Service whose ready backing pods should be forwarded.
 type Service struct {
-	Name      string    `toml:"name"`
-	Ports     []PortMap `toml:"ports"`
-	Namespace string    `toml:"namespace,omitempty"`
-	Address   string    `toml:"address,omitempty"`
+	Name      string    `toml:"name" json:"name"`
+	Ports     []PortMap `toml:"ports" json:"ports"`
+	Namespace string    `toml:"namespace,omitempty" json:"namespace,omitempty"`
+	Address   string    `toml:"address,omitempty" json:"address,omitempty"`
 }
 
 // Pod describes a Pod to forward directly.
 type Pod struct {
-	Name      string    `toml:"name"`
-	Ports     []PortMap `toml:"ports"`
-	Namespace string    `toml:"namespace,omitempty"`
-	Address   string    `toml:"address,omitempty"`
+	Name      string    `toml:"name" json:"name"`
+	Ports     []PortMap `toml:"ports" json:"ports"`
+	Namespace string    `toml:"namespace,omitempty" json:"namespace,omitempty"`
+	Address   string    `toml:"address,omitempty" json:"address,omitempty"`
 }
 
 // Selector describes a label query whose first ready pod is forwarded.
 type Selector struct {
-	Label     string    `toml:"label"`
-	Ports     []PortMap `toml:"ports"`
-	Namespace string    `toml:"namespace,omitempty"`
-	Address   string    `toml:"address,omitempty"`
+	Label     string    `toml:"label" json:"label"`
+	Ports     []PortMap `toml:"ports" json:"ports"`
+	Namespace string    `toml:"namespace,omitempty" json:"namespace,omitempty"`
+	Address   string    `toml:"address,omitempty" json:"address,omitempty"`
 }
 
 // PortMap maps a pod port in Source to a local port in Target, preserving the TOML field names.
 type PortMap struct {
-	Source string `toml:"source"`
-	Target string `toml:"target"`
+	Source string `toml:"source" json:"source"`
+	Target string `toml:"target" json:"target"`
 }
 
 // TargetKind identifies a Kubernetes resource used to select a pod.
