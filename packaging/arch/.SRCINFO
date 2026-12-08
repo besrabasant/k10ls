@@ -1,15 +1,16 @@
 pkgbase = k10ls
 	pkgdesc = Kubernetes port-forward manager with native client-go tunnels
-	pkgver = 1.1.5
+	pkgver = 1.2.0
 	pkgrel = 1
 	url = https://github.com/besrabasant/k10ls
 	arch = x86_64
 	license = MIT
+	makedepends = git
 	makedepends = go
 	depends = glibc
-	source = k10ls-1.1.5.tar.gz::https://github.com/besrabasant/k10ls/archive/refs/tags/v1.1.5.tar.gz
+	source = k10ls::git+https://github.com/besrabasant/k10ls.git#tag=v1.2.0
 	source = LICENSE
-	sha256sums = 5b1e7206c7bb0210e59036c56a0b4dbcf2790471907fabc4b95b362e8ff5f650
+	sha256sums = SKIP
 	sha256sums = 79b7538655d07949a492d0d4b9bf0dddc83276215fe8dff9c18140b91904f0c4
 
 pkgname = k10ls

@@ -2,6 +2,26 @@
 
 Notable changes to k10ls are recorded here. Dates use the release date, and each version links to its GitHub release.
 
+## [1.2.0](https://github.com/besrabasant/k10ls/releases/tag/v1.2.0) - 2026-12-08
+
+### Added
+- Expose a cancellable Go forwarding API with listener-readiness reporting for integrations.
+- Add a standalone sshtm plugin executable that manages Kubernetes forwards through tunnel lifecycle hooks.
+
+### Changed
+- Default port-forward listeners to `0.0.0.0` so they bind on all network interfaces.
+- Read sshtm plugin settings from TOML (`k10ls.toml`) instead of JSON.
+- Publish platform-specific sshtm plugin binaries with the CLI release assets.
+
+### Security
+- Update vulnerable HTTP/2, SPDY, WebSocket, and Unicode text dependencies.
+- Cancel Kubernetes forwarding startup when the matching SSH tunnel stops.
+
+### Fixed
+- Treat EndpointSlice entries with an omitted `ready` condition according to Kubernetes semantics.
+- Reject conflicting local listeners across configured resources before starting forwards.
+- Validate configuration in the public blocking `Run` API.
+
 ## [1.1.5](https://github.com/besrabasant/k10ls/releases/tag/v1.1.5) - 2026-12-08
 
 ### Security

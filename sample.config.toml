@@ -2,7 +2,7 @@
 
 global_kubeconfig = "/home/user/.kube/config"
 # Global bind address if not specified elsewhere
-default_address = "127.0.0.1"
+default_address = "0.0.0.0"
 
 [[context]]
 name = "kind-master"
