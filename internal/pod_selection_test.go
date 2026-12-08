@@ -13,10 +13,10 @@ import (
 	"k8s.io/client-go/kubernetes/fake"
 )
 
-// TestComputeAddressDefaultsToLoopback verifies an unspecified bind is private.
-func TestComputeAddressDefaultsToLoopback(t *testing.T) {
-	if got := computeAddress("", "", ""); got != "127.0.0.1" {
-		t.Fatalf("computeAddress() = %q, want 127.0.0.1", got)
+// TestComputeAddressDefaultsToAllInterfaces verifies the default bind address.
+func TestComputeAddressDefaultsToAllInterfaces(t *testing.T) {
+	if got := computeAddress("", "", ""); got != "0.0.0.0" {
+		t.Fatalf("computeAddress() = %q, want 0.0.0.0", got)
 	}
 }
 
