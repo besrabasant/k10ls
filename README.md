@@ -15,7 +15,7 @@ k10ls is a friendly command-line tool that keeps network tunnels open to your Ku
 ### Prerequisites
 - A Kubernetes cluster you can access (for example a local [kind](https://kind.sigs.k8s.io/) cluster or a managed cluster).
 - Access to a kubeconfig file (usually `~/.kube/config`).
-- Go 1.20 or later if you want to build from source.
+- Go 1.23.4 or later if you want to build from source.
 
 ### Option 1: Download a release binary
 Pick the asset that matches your operating system and CPU, download it, and place it somewhere on your `PATH`.
@@ -71,7 +71,7 @@ The table below explains every option in plain English. Each row also links to a
 | Field | Scope | What it does | Example |
 |-------|-------|--------------|---------|
 | `global_kubeconfig` | Global | Path to a kubeconfig file used when a context does not specify its own. | [Example](#global-kubeconfig-example) |
-| `default_address` | Global | IP address to bind the local ports to (use `0.0.0.0` to listen on all interfaces). | [Example](#default-address-example) |
+| `default_address` | Global | IP address to bind local ports to (defaults to `127.0.0.1`; use `0.0.0.0` to listen on all interfaces). | [Example](#default-address-example) |
 | `[[context]]` | Per context | Starts a block that defines the Kubernetes context name and the resources you want to forward within it. | [Example](#context-block-example) |
 | `name` | Context | The name of the kubeconfig context to use (matches `kubectl config get-contexts`). | [Example](#context-block-example) |
 | `namespace` | Context | Default namespace for resources in this context (falls back to `default`). | [Example](#context-namespace-example) |
@@ -99,9 +99,9 @@ This tells k10ls to load that kubeconfig file whenever a context does not specif
 
 #### Default address example
 ```toml
-default_address = "0.0.0.0"
+default_address = "127.0.0.1"
 ```
-All port-forwards will listen on every network interface unless a context or resource overrides the address.
+Port-forwards bind to the local machine by default unless a context or resource overrides the address.
 
 #### Context block example
 ```toml
@@ -194,9 +194,9 @@ Overrides the context namespace when the Service lives elsewhere.
 ```toml
 [[context.svc]]
 name = "dashboard"
-address = "0.0.0.0"
+address = "127.0.0.1"
 ```
-Binds this Service forward to all interfaces even if the context default is more restrictive.
+Binds this Service forward to the specified address, overriding the context default.
 
 ---
 
@@ -230,7 +230,7 @@ You can now open `http://127.0.0.1:8080` in your browser, which reaches port `80
 # config.multi.toml
 
 global_kubeconfig = "${HOME}/.kube/config"
-default_address = "0.0.0.0"
+default_address = "127.0.0.1"
 
 [[context]]
 name = "kind-local"
@@ -252,7 +252,7 @@ kubeconfig = "/opt/configs/prod-kubeconfig"
   [[context.pods]]
   name = "api-0"
   namespace = "backend"
-  address = "0.0.0.0"
+  address = "127.0.0.1"
   ports = [ { source = "8080", target = "9000" } ]
 
   [[context.label-selectors]]

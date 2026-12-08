@@ -33,19 +33,22 @@ jobs:
 
       - name: Install Dependencies
         run: |
-          go mod tidy
           go mod download
 
       - name: Build Binary (Linux/macOS)
         if: runner.os != 'Windows'
         run: |
           mkdir -p bin
-          GOOS=$(echo ${{ runner.os }} | awk '{print tolower($0)}')
-          GOARCH=amd64
-          OUTPUT_NAME="bin/k10ls-${VERSION}-${GOOS}-${GOARCH}"
-          go build -o $OUTPUT_NAME main.go
-          chmod +x $OUTPUT_NAME
-          echo "Built: $OUTPUT_NAME"
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            GOOS=darwin GOARCH=amd64 go build -o bin/k10ls-darwin-amd64 main.go
+            GOOS=darwin GOARCH=arm64 go build -o bin/k10ls-darwin-arm64 main.go
+            lipo -create bin/k10ls-darwin-amd64 bin/k10ls-darwin-arm64 -output bin/k10ls-darwin-universal
+            rm bin/k10ls-darwin-amd64 bin/k10ls-darwin-arm64
+            chmod +x bin/k10ls-darwin-universal
+          else
+            GOOS=linux GOARCH=amd64 go build -o bin/k10ls-linux-amd64 main.go
+            chmod +x bin/k10ls-linux-amd64
+          fi
 
       - name: Build Binary (Windows)
         if: runner.os == 'Windows'
@@ -53,16 +56,15 @@ jobs:
           mkdir bin -Force
           $env:GOOS="windows"
           $env:GOARCH="amd64"
-          $OUTPUT_NAME="bin\k10ls-${VERSION}-windows-amd64.exe"
+          $OUTPUT_NAME="bin\k10ls-windows-amd64.exe"
           go build -o $OUTPUT_NAME main.go
           echo "Built: $OUTPUT_NAME"
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: k10ls-${{ env.VERSION }}-${{ runner.os }}-amd64
-          path: |
-            bin/*
+          name: k10ls-${{ runner.os }}
+          path: bin/*
             
   release:
     name: Create GitHub Release
@@ -86,7 +88,8 @@ jobs:
         run: |
           mkdir -p bin
           mv artifacts/*/* bin/
-          ls -R bin  # Debugging to verify files exist
+          cd bin
+          sha256sum k10ls-* > SHA256SUMS
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
