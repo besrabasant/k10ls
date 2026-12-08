@@ -40,8 +40,16 @@ type Target = internal.Target
 // ValidateConfig rejects invalid forwarding configuration before startup.
 func ValidateConfig(config Config) error { return internal.ValidateConfig(config) }
 
-// Run starts configured forwards and waits for context cancellation.
-func Run(ctx context.Context, config Config) error { return internal.Run(ctx, &config) }
+// Run validates the config, starts configured forwards, and waits for cancellation.
+func Run(ctx context.Context, config Config) error {
+	if err := ValidateConfig(config); err != nil {
+		return err
+	}
+	if configuredForwardCount(config) == 0 {
+		return errors.New("at least one forward is required")
+	}
+	return internal.Run(ctx, &config)
+}
 
 // Handle controls a set of forwards started through Start.
 type Handle struct {

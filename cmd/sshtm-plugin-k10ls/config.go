@@ -4,19 +4,21 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 
+	"github.com/BurntSushi/toml"
 	"github.com/besrabasant/k10ls/pkg/forwarder"
 )
 
-const settingsFilename = "k10ls.json"
+// settingsFilename is the profile-scoped TOML file read at plugin startup.
+const settingsFilename = "k10ls.toml"
 
+// settings maps sshtm profile names to Kubernetes forwarding configurations.
 type settings struct {
-	Profiles map[string]forwarder.Config `json:"profiles"`
+	Profiles map[string]forwarder.Config `toml:"profiles"`
 }
 
 func loadSettings(dir string) (settings, error) {
@@ -42,7 +44,7 @@ func readSettings(path string) (settings, error) {
 
 func decodeSettings(data []byte) (settings, error) {
 	var value settings
-	if err := json.Unmarshal(data, &value); err != nil {
+	if _, err := toml.Decode(string(data), &value); err != nil {
 		return settings{}, fmt.Errorf("parse plugin settings: %w", err)
 	}
 	for name, config := range value.Profiles {

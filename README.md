@@ -17,7 +17,7 @@ See the [changelog](CHANGELOG.md) for release history.
 ### Prerequisites
 - A Kubernetes cluster you can access (for example a local [kind](https://kind.sigs.k8s.io/) cluster or a managed cluster).
 - Access to a kubeconfig file (usually `~/.kube/config`).
-- Go 1.23.4 or later if you want to build from source.
+- Go 1.27.4 or later if you want to build k10ls and its sshtm plugin from the repository workspace.
 
 ### Option 1: Download a release binary
 Pick the asset that matches your operating system and CPU, download it, and place it somewhere on your `PATH`.
@@ -58,7 +58,23 @@ chmod 700 "$HOME/.ssh-tunnel-manager/plugins/k10ls"
 go build -C cmd/sshtm-plugin-k10ls \
   -o "$HOME/.ssh-tunnel-manager/plugins/k10ls/sshtm-plugin" .
 ```
-Add the profile-scoped JSON settings as `k10ls.json` in that directory, then restart the sshtm daemon. The plugin module requires Go 1.26.11 or later.
+Add profile-scoped TOML settings as `k10ls.toml` in that directory, then restart the sshtm daemon. The profile key must match the SSH profile name. For example:
+
+```toml
+[profiles.nesecure-dev-ctrl]
+
+[[profiles.nesecure-dev-ctrl.context]]
+name = "nesecure-dev-ctrl"
+namespace = "nesecure-dev"
+kubeconfig = "/home/user/.kube/dev-controller.kubeconfig.yml"
+address = "0.0.0.0"
+
+[[profiles.nesecure-dev-ctrl.context.svc]]
+name = "nesecure-controller-front"
+ports = [{ source = "80", target = "8080" }]
+```
+
+The plugin module requires Go 1.26.11 or later.
 
 To run the app directly from source without creating a binary:
 ```sh

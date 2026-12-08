@@ -57,12 +57,23 @@ func readyServicePod(ctx context.Context, client kubernetes.Interface, namespace
 func firstReadyEndpointPod(slices *discoveryv1.EndpointSliceList, namespace, service string) (string, error) {
 	for _, slice := range slices.Items {
 		for _, endpoint := range slice.Endpoints {
-			if endpoint.Conditions.Ready != nil && *endpoint.Conditions.Ready && endpoint.TargetRef != nil && endpoint.TargetRef.Kind == "Pod" && endpoint.TargetRef.Name != "" && (endpoint.TargetRef.Namespace == "" || endpoint.TargetRef.Namespace == namespace) {
+			if endpointIsReady(endpoint) && endpoint.TargetRef != nil && endpoint.TargetRef.Kind == "Pod" && endpoint.TargetRef.Name != "" && (endpoint.TargetRef.Namespace == "" || endpoint.TargetRef.Namespace == namespace) {
 				return endpoint.TargetRef.Name, nil
 			}
 		}
 	}
 	return "", fmt.Errorf("no ready pod endpoints for service %q", service)
+}
+
+// endpointIsReady follows nil readiness semantics and avoids forwarding to terminating endpoints.
+func endpointIsReady(endpoint discoveryv1.Endpoint) bool {
+	if endpoint.Conditions.Terminating != nil && *endpoint.Conditions.Terminating {
+		return false
+	}
+	if endpoint.Conditions.Ready == nil {
+		return true
+	}
+	return *endpoint.Conditions.Ready
 }
 
 // readyNamedPod verifies a configured pod exists and is ready before forwarding.

@@ -4,14 +4,47 @@ on:
   push:
     tags:
       - "v*.*.*"
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  preflight:
+    name: Tests, vet, and dependency scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: "1.27.4"
+
+      - name: Test and vet k10ls
+        run: |
+          go test ./...
+          go vet ./...
+
+      - name: Test and vet sshtm plugin
+        working-directory: cmd/sshtm-plugin-k10ls
+        run: |
+          go test ./...
+          go vet ./...
+
+      - name: Scan k10ls dependencies
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+      - name: Scan sshtm plugin dependencies
+        working-directory: cmd/sshtm-plugin-k10ls
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
   build:
     name: Build on ${{ matrix.os }}
+    needs: preflight
     runs-on: ${{ matrix.os }}
 
     strategy:
@@ -25,7 +58,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v4
         with:
-          go-version: "1.23"
+          go-version: "1.27.4"
 
       - name: Get Version from Tag
         id: get_version
@@ -45,8 +78,11 @@ jobs:
             lipo -create bin/k10ls-darwin-amd64 bin/k10ls-darwin-arm64 -output bin/k10ls-darwin-universal
             rm bin/k10ls-darwin-amd64 bin/k10ls-darwin-arm64
             chmod +x bin/k10ls-darwin-universal
+            (cd cmd/sshtm-plugin-k10ls && GOOS=darwin GOARCH=amd64 go build -o ../../bin/sshtm-plugin-k10ls-darwin-amd64 .)
+            (cd cmd/sshtm-plugin-k10ls && GOOS=darwin GOARCH=arm64 go build -o ../../bin/sshtm-plugin-k10ls-darwin-arm64 .)
           else
             GOOS=linux GOARCH=amd64 go build -o bin/k10ls-linux-amd64 main.go
+            (cd cmd/sshtm-plugin-k10ls && go build -o ../../bin/sshtm-plugin-k10ls-linux-amd64 .)
             chmod +x bin/k10ls-linux-amd64
           fi
 
@@ -58,6 +94,9 @@ jobs:
           $env:GOARCH="amd64"
           $OUTPUT_NAME="bin\k10ls-windows-amd64.exe"
           go build -o $OUTPUT_NAME main.go
+          Push-Location cmd\sshtm-plugin-k10ls
+          go build -o ..\..\bin\sshtm-plugin-k10ls-windows-amd64.exe .
+          Pop-Location
           echo "Built: $OUTPUT_NAME"
 
       - name: Upload Artifact
@@ -69,6 +108,7 @@ jobs:
   release:
     name: Create GitHub Release
     needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
 
     steps:
@@ -89,7 +129,7 @@ jobs:
           mkdir -p bin
           mv artifacts/*/* bin/
           cd bin
-          sha256sum k10ls-* > SHA256SUMS
+          sha256sum k10ls-* sshtm-plugin-k10ls-* > SHA256SUMS
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

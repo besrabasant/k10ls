@@ -100,7 +100,10 @@ func ValidateConfig(config Config) error {
 	if err := validateAddress(config.DefaultAddress); err != nil {
 		return fmt.Errorf("default_address: %w", err)
 	}
-	return validateContexts(config.Contexts)
+	if err := validateContexts(config.Contexts); err != nil {
+		return err
+	}
+	return validateListenerCollisions(config)
 }
 
 // validateContexts checks names for uniqueness and validates each context's entries.
