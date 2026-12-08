@@ -50,6 +50,16 @@ make build
 # The compiled binary is placed in ./bin/k10ls
 ```
 
+### Build the sshtm plugin
+The sshtm integration is installed as a separate plugin process. Build it into sshtm's plugin directory:
+```sh
+mkdir -p "$HOME/.ssh-tunnel-manager/plugins/k10ls"
+chmod 700 "$HOME/.ssh-tunnel-manager/plugins/k10ls"
+go build -C cmd/sshtm-plugin-k10ls \
+  -o "$HOME/.ssh-tunnel-manager/plugins/k10ls/sshtm-plugin" .
+```
+Add the profile-scoped JSON settings as `k10ls.json` in that directory, then restart the sshtm daemon. The plugin module requires Go 1.26.11 or later.
+
 To run the app directly from source without creating a binary:
 ```sh
 make run
