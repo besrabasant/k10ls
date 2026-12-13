@@ -1,6 +1,6 @@
 # Maintainer: Basant Besra <besrabasant@gmail.com>
 pkgname=k10ls
-pkgver=1.2.0
+pkgver=1.2.1
 pkgrel=1
 pkgdesc='Kubernetes port-forward manager with native client-go tunnels'
 arch=('x86_64')

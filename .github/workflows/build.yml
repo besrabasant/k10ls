@@ -22,7 +22,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v4
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
 
       - name: Test and vet k10ls
         run: |
@@ -58,7 +58,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v4
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
 
       - name: Get Version from Tag
         id: get_version
