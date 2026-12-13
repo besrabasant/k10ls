@@ -2,6 +2,12 @@
 
 Notable changes to k10ls are recorded here. Dates use the release date, and each version links to its GitHub release.
 
+## [1.2.1](https://github.com/besrabasant/k10ls/releases/tag/v1.2.1) - 2026-12-13
+
+### Security
+- Require Go 1.26.12 or later for module builds and use Go 1.27.5 for CI and release builds to include current standard-library security fixes.
+- Update `golang.org/x/net` to v0.64.0 and `golang.org/x/oauth2` to v0.36.0; update the plugin module's `golang.org/x/net` to v0.64.0.
+
 ## [1.2.0](https://github.com/besrabasant/k10ls/releases/tag/v1.2.0) - 2026-12-08
 
 ### Added

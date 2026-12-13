@@ -17,7 +17,7 @@ See the [changelog](CHANGELOG.md) for release history.
 ### Prerequisites
 - A Kubernetes cluster you can access (for example a local [kind](https://kind.sigs.k8s.io/) cluster or a managed cluster).
 - Access to a kubeconfig file (usually `~/.kube/config`).
-- Go 1.27.4 or later if you want to build k10ls and its sshtm plugin from the repository workspace.
+- Go 1.27.5 or later if you want to build k10ls and its sshtm plugin from the repository workspace.
 
 ### Option 1: Download a release binary
 Pick the asset that matches your operating system and CPU, download it, and place it somewhere on your `PATH`.
@@ -74,7 +74,7 @@ name = "nesecure-controller-front"
 ports = [{ source = "80", target = "8080" }]
 ```
 
-The plugin module requires Go 1.26.11 or later.
+The plugin module requires Go 1.26.12 or later.
 
 To run the app directly from source without creating a binary:
 ```sh
